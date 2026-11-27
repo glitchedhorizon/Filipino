@@ -1,12 +1,14 @@
 # Diwa Code
 
-An original story-driven monster-raising RPG for learning beginner Filipino.
+An original story RPG for learning Filipino, rebuilt one piece at a time.
 
-Open `index.html` in a browser (desktop: arrows/WASD to move, Space/Enter to talk, M for menu; phone: on-screen D-pad, Ⓐ and ☰).
+Open `index.html` in a browser.
 
-- Explore your barangay in Manila and the digital world of Sinagnet
-- Learn Filipino from your Lola, neighbors, vendors and the SINAGNET app
-- Raise, evolve, de-evolve and awaken (Gising) Diwa; scan & convert wild Diwa; train with Filipino drills
-- Story chapters, side requests from the Kapihan board, dungeons and bosses
+## Built so far
+1. **Title screen** — a rain-soaked Manila rooftop at 3:07 a.m. in 3D (Three.js), with generated rain, thunder and piano music.
 
-Status: 3D (Three.js) build. Prologue + Chapters 1–2 playable. Chapters 3–8 in progress.
+## Next
+2. Opening cutscene ("Ang Gabing Tumahimik")
+3. Character choice (two preset protagonists, name only; outfits unlock in-game)
+
+Fonts: Noto Sans Tagalog, Rajdhani, Inter (SIL OFL). 3D: three.js r128 (MIT), vendored in `lib/`.
