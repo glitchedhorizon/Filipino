@@ -220,7 +220,7 @@ EV.bed = async () => {
     return;
   }
   await say("", "Ang kama mo. Malambot at mabango.", "Your bed. Soft and smells nice.");
-  if (S.party.length && confirm("Magpahinga? (Rest and heal your Diwa?)")) { for (const u of S.party.concat(S.farm)) healMon(S.mons[u]); toast("Nakapagpahinga! · Rested!"); }
+  if (S.party.length && (await choose("Magpahinga?", "Rest and heal your Diwa?", [["Oo", "Yes"], ["Hindi", "No"]])) === 0) { for (const u of S.party.concat(S.farm)) healMon(S.mons[u]); toast("Nakapagpahinga! · Rested!"); }
 };
 EV.rosa = async () => {
   if (!F("metRosa")) {

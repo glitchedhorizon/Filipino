@@ -708,7 +708,7 @@ G.settings = () => {
     <p class="dim small">🔊 Boses: ${FIL_VOICE ? "Filipino voice found (" + esc(FIL_VOICE.name) + ")" : "No Filipino voice on this device — use the 🗣 pronunciation guides."}</p>
     <p class="dim small">Laro: ${S.stats.battles} laban · Tama ${S.stats.right} · Mali ${S.stats.wrong}</p>
     <button class="btn" onclick="G.title()">↩ Pamagat · Title screen</button>
-    <button class="btn red" onclick="if(confirm('Burahin ang save? Delete save?')){try{localStorage.removeItem(SAVE_KEY)}catch(e){};G.title()}">Burahin ang Save · Delete save</button></div>`;
+    <button class="btn red" onclick="if(this.dataset.sure){try{localStorage.removeItem(SAVE_KEY)}catch(e){};location.reload()}else{this.dataset.sure=1;this.textContent='Sigurado ka? Pindutin ulit · Tap again to delete'}">Burahin ang Save · Delete save</button></div>`;
 };
 
 

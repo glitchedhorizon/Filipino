@@ -86,7 +86,6 @@ function placePlayer() {
 }
 const LOOK = { gender: "lalaki", skin: 1, style: "short", hair: "#2a1a12", shirt: "#e0384a", diff: "katamtaman" };
 G.create = () => {
-  if (loadSave() && !confirm("Burahin ang lumang save? (Overwrite your old save?)")) return;
   const opt = (k, v, label, extra) => `<button class="opt ${LOOK[k] === v ? "sel" : ""}" onclick="LOOK['${k}']=${typeof v === "number" ? v : `'${v}'`};G.create2()" ${extra || ""}>${label}</button>`;
   G.create2 = () => {
     const name = $("#nm") ? $("#nm").value : "";
@@ -100,6 +99,7 @@ G.create = () => {
       <label>Damit <small>(Shirt)</small></label><div class="opts">${["#e0384a", "#2b5cff", "#f5c542", "#4fd18b", "#b36bff", "#ffffff"].map(c => opt("shirt", c, "", `style="background:${c};width:38px;height:24px"`)).join("")}</div>
       <label>Hirap <small>(Difficulty)</small></label><div class="opts">${Object.entries(DIFF).map(([k, d]) => opt("diff", k, `${d.name} · ${d.en}`)).join("")}</div>
       <p class="dim small">${LOOK.diff === "madali" ? "Multiple choice, weaker enemies." : LOOK.diff === "katamtaman" ? "Multiple choice + sentence building." : "Type answers in Filipino, tougher enemies."}</p>
+      ${loadSave() ? '<p class="small" style="color:#ff8a95">⚠ Papalitan nito ang lumang save mo. · This will overwrite your old save.</p>' : ""}
       <button class="btn gold" onclick="G.begin()">Simulan ang kuwento · Begin</button>
       <button class="btn" onclick="G.title()">← Bumalik</button></div>`;
     const c = $("#pv").getContext("2d"); c.imageSmoothingEnabled = false; c.save(); c.scale(3, 3);
@@ -182,7 +182,6 @@ function chooseEgg() {
       ${eggs.map(e => `<button class="egg" data-id="${e[0]}">${eggSVG(e[1], e[2])}<b>${e[3]}</b><div class="small dim">${e[4]}</div></button>`).join("")}</div></div>`;
     document.querySelectorAll(".egg").forEach(b => b.onclick = () => {
       const id = b.dataset.id;
-      if (!confirm(`${SPECIES[id].stage ? "" : ""}Piliin ang itlog na ito? · Choose this egg?`)) return;
       const m = newMon(id, 3); m.bond = 3; addMon(m); S.scan[id] = 0; save();
       app().innerHTML = `<div class="panel center"><div class="big-art hatch">${creatureSVG(id)}</div><h2>${SPECIES[id].name}!</h2>
         <p class="fil">${esc(SPECIES[id].fil)}</p><p class="dim">${esc(SPECIES[id].en)}</p>
