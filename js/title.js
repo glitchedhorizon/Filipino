@@ -22,8 +22,8 @@ function puddleMask() { // roughness map: light = rough dry concrete, dark = glo
   c.fillStyle = "#9a9a9a"; c.fillRect(0, 0, 512, 512);
   for (let i = 0; i < 4000; i++) { const v = 120 + Math.random() * 90; c.fillStyle = `rgb(${v},${v},${v})`; c.globalAlpha = 0.25; c.fillRect(Math.random() * 512, Math.random() * 512, 3, 3); }
   c.globalAlpha = 1;
-  const blob = (x, y, r) => { const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, "rgba(14,14,14,1)"); g.addColorStop(0.55, "rgba(30,30,30,.9)"); g.addColorStop(1, "rgba(150,150,150,0)"); c.fillStyle = g; c.beginPath(); c.ellipse(x, y, r, r * rand(0.45, 0.8), rand(0, 3), 0, 7); c.fill(); };
-  for (let i = 0; i < 14; i++) blob(rand(0, 512), rand(0, 512), rand(25, 80));
+  const blob = (x, y, r) => { const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, "rgba(40,40,40,.9)"); g.addColorStop(0.6, "rgba(70,70,70,.6)"); g.addColorStop(1, "rgba(150,150,150,0)"); c.fillStyle = g; c.beginPath(); c.ellipse(x, y, r, r * rand(0.45, 0.8), rand(0, 3), 0, 7); c.fill(); };
+  for (let i = 0; i < 8; i++) blob(rand(0, 512), rand(0, 512), rand(50, 120));
   const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
 }
 function windowsTex(seed) {
@@ -60,14 +60,19 @@ function phoneScreen() {
 }
 
 // ---------- build ----------
+function seeded(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 function titleBuild() {
+  // build with a fixed seed so the skyline and puddles are the same composition every time
+  const realRandom = Math.random; Math.random = seeded(parseInt((location.hash || "").slice(1)) || 2024);
+  try { titleBuildInner(); } finally { Math.random = realRandom; }
+}
+function titleBuildInner() {
   const cv = $("#cv");
   const r = new THREE.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: "high-performance" });
   r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75)); r.outputEncoding = THREE.sRGBEncoding;
-  r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.0; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
+  r.toneMapping = THREE.NoToneMapping; /* tone mapping + sRGB happen in the final grade pass */ r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
   TT.renderer = r;
   const sc = TT.scene = new THREE.Scene();
-  sc.background = new THREE.Color(0x070a10);
   const cam = TT.cam = new THREE.PerspectiveCamera(42, 1, 0.02, 500);
   // a floor-level shot: the lens sits on the wet concrete beside the phone
   sc.fog = new THREE.FogExp2(0x0b0f17, 0.022);
@@ -80,8 +85,7 @@ function titleBuild() {
   TT.bolt = new THREE.DirectionalLight(0xcfe0ff, 0); TT.bolt.position.set(4, 12, -12); sc.add(TT.bolt);
 
   // parapet at the edge of the roof, with a rusted rail
-  const wct = concreteTex(); wct.repeat.set(12, 1);
-  const wallM = new THREE.MeshStandardMaterial({ map: wct, color: 0x50535a, roughness: 0.9 });
+  const wallM = new THREE.MeshStandardMaterial({ map: parapetTex(), color: 0x9a9ca2, roughness: 0.85 });
   const wall = new THREE.Mesh(new THREE.BoxGeometry(24, 0.7, 0.25), wallM); wall.position.set(0, 0.35, -7.5); wall.castShadow = wall.receiveShadow = true; sc.add(wall);
   const rust = new THREE.MeshStandardMaterial({ color: 0x3a2418, roughness: 0.6, metalness: 0.7 });
   for (let x = -11; x <= 11; x += 1.1) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.5), rust); p.position.set(x, 0.95, -7.5); sc.add(p); }
@@ -97,32 +101,18 @@ function titleBuild() {
     cl.position.set(p.x, p.y - hgt / 2 - 0.02, p.z); cl.rotation.y = 0.85; cl.castShadow = true; sc.add(cl); TT.cloth.push(cl);
   });
 
-  // the city far below: dark towers with scattered sodium-lit windows, sunk in fog
-  for (let i = 0; i < 80; i++) {
-    const w = rand(4, 10), h = rand(25, 75), d = rand(4, 10);
-    const x = rand(-90, 90), z = rand(-160, -30);
-    const g = new THREE.BoxGeometry(w, h, d);
-    const uv = g.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) * Math.max(1, Math.round(w / 3)), uv.getY(k) * Math.max(1, Math.round(h / 8)));
-    const m = new THREE.MeshStandardMaterial({ color: 0x0c0e14, emissiveMap: windowsTex(i), emissive: 0xffffff, emissiveIntensity: 1.2, roughness: 0.9 });
-    const b = new THREE.Mesh(g, m); b.position.set(x, h / 2 - 40, z); sc.add(b);
-    if (Math.random() < 0.3) { const bl = new THREE.Mesh(new THREE.SphereGeometry(0.35, 6, 4), new THREE.MeshBasicMaterial({ color: 0xff2a2a })); bl.position.set(x, h - 39.5, z); sc.add(bl); (TT.blink = TT.blink || []).push(bl); }
-  }
-  const skyCv = document.createElement("canvas"); skyCv.width = 4; skyCv.height = 256; const sk = skyCv.getContext("2d");
-  const gr = sk.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, "#04060b"); gr.addColorStop(0.55, "#0d1220"); gr.addColorStop(0.8, "#2a1c22"); gr.addColorStop(1, "#4a2a1c");
-  sk.fillStyle = gr; sk.fillRect(0, 0, 4, 256);
-  const skyT = new THREE.CanvasTexture(skyCv); skyT.encoding = THREE.sRGBEncoding;
-  const skyM = new THREE.Mesh(new THREE.PlaneGeometry(700, 260), new THREE.MeshBasicMaterial({ map: skyT, fog: false, depthWrite: false }));
-  skyM.position.set(0, 40, -240); sc.add(skyM);
-  const glow = new THREE.Mesh(new THREE.PlaneGeometry(400, 80), new THREE.MeshBasicMaterial({ color: 0xff7a2a, transparent: true, opacity: 0.1, depthWrite: false, fog: false }));
-  glow.position.set(0, -20, -170); sc.add(glow);
+  buildSky(sc);
+  buildCity(sc);
 
   // capture the surroundings once, then use them as blurred reflections on the wet concrete
   const cubeRT = new THREE.WebGLCubeRenderTarget(256, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
   const cc = new THREE.CubeCamera(0.1, 500, cubeRT); cc.position.set(0, 0.3, 0); sc.add(cc); cc.update(r, sc);
   const pmrem = new THREE.PMREMGenerator(r); const env = pmrem.fromCubemap(cubeRT.texture).texture; sc.remove(cc);
   const ct = concreteTex(); ct.repeat.set(8, 8); const wet = puddleMask(); wet.repeat.set(3, 3);
-  const roof = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.MeshStandardMaterial({ map: ct, roughnessMap: wet, roughness: 1, metalness: 0, envMap: env, envMapIntensity: 1.35, color: 0x6a6e76 }));
+  const roof = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.MeshStandardMaterial({ map: ct, roughnessMap: wet, roughness: 1, metalness: 0, envMap: env, envMapIntensity: 1.0, color: 0x5a5e66 }));
   roof.rotation.x = -Math.PI / 2; roof.receiveShadow = true; sc.add(roof);
+  TT.ripples = rippleFrames(12, 128); TT.ripples.forEach(t => t.repeat.set(70, 70));
+  roof.material.normalMap = TT.ripples[0]; roof.material.normalScale.set(0.22, 0.22); TT.roofM = roof.material;
   wallM.envMap = env; wallM.envMapIntensity = 0.4;
 
   // the phone: real size, face-up, screen cracked
@@ -149,6 +139,7 @@ function titleBuild() {
   TT.composer.addPass(TT.bokeh);
   TT.bloom = new THREE.UnrealBloomPass(new THREE.Vector2(256, 256), 0.75, 0.55, 0.7);
   TT.composer.addPass(TT.bloom);
+  TT.grade = new THREE.ShaderPass(GradeShader); TT.composer.addPass(TT.grade);
   addEventListener("resize", titleResize); titleResize();
 }
 function crackTex() {
@@ -202,7 +193,9 @@ function titleFrame(dt) {
   TT.rain.geometry.attributes.position.needsUpdate = true;
   for (const s of TT.splashes) { s.userData.t += dt * 2.2; if (s.userData.t > 1) { s.userData.t = 0; s.position.set(rand(-1.5, 1.5), 0.002, rand(-3, 0.45)); } const k = s.userData.t; s.scale.setScalar(1 + k * 3); s.material.opacity = 0.22 * (1 - k); }
   for (const c of TT.cloth) c.rotation.z = Math.sin(t * 1.3 + c.position.x) * 0.06;
-  if (TT.blink) for (const b of TT.blink) b.visible = Math.sin(t * 2 + b.position.x) > 0.2;
+  if (TT.blink) for (const b of TT.blink) b.o.visible = Math.sin(t * 2.2 + b.p) > 0.35;
+  TT.skyU.uTime.value = t;
+  TT.ripT = (TT.ripT || 0) + dt; if (TT.ripT > 1 / 16) { TT.ripT = 0; TT.ripI = ((TT.ripI || 0) + 1) % TT.ripples.length; TT.roofM.normalMap = TT.ripples[TT.ripI]; }
   // phone: static, with rare flickers of the faceless figure
   TT.scrPhase = (TT.scrPhase || 0) + dt;
   let show = null; const ph = t % 9;
@@ -212,7 +205,7 @@ function titleFrame(dt) {
   // lightning
   TT.nextBolt -= dt;
   if (TT.nextBolt <= 0) { TT.flash = 1; TT.nextBolt = rand(9, 18); if (TT.state !== "intro") AUD.thunder && AUD.thunder(rand(0.6, 1.8)); }
-  if (TT.flash > 0) { TT.flash -= dt * 1.6; const f = Math.max(0, TT.flash) * (Math.random() < 0.7 ? 1 : 0.3) * (SET.flash ? 0.18 : 1); TT.bolt.intensity = f * 3; TT.scene.background.setRGB(0.027 + f * 0.25, 0.04 + f * 0.28, 0.063 + f * 0.34); TT.hemi.intensity = 0.55 + f * 1.5; }
+  if (TT.flash > 0) { TT.flash -= dt * 1.6; const f = Math.max(0, TT.flash) * (Math.random() < 0.7 ? 1 : 0.3) * (SET.flash ? 0.18 : 1); TT.bolt.intensity = f * 3; TT.skyU.uFlash.value = f; TT.hemi.intensity = 0.75 + f * 1.5; }
   // camera: travel between shots, plus a slow handheld drift
   const cur = TT.cur;
   if (TT.tw) {
