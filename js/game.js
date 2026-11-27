@@ -279,7 +279,8 @@ function battle(team, opts) {
   const act = alive.slice(0, 3).map(u => mkUnit("p", S.mons[u]));
   B = { e: enemies, p: act, bench: alive.slice(3), opts, log: opts.boss ? `⚔ ${opts.bossName || "BOSS"}!` : `May ${enemies.length} ligaw na Diwa! · ${enemies.length} wild Diwa appeared!`, right: 0, busy: false, mode: null, actor: null };
   S.stats.battles++;
-  renderB(); nextTurn();
+  closeUI(); battleScene(!!opts.boss);
+  renderB(); setTimeout(nextTurn, 1400);
 }
 function newMonTemp(sp, lv) {
   const m = { uid: 0, sp, lvl: lv, exp: 0, bonus: { hp: 0, sp: 0, atk: 0, def: 0, int: 0, res: 0, spd: 0 }, bond: 0, pers: pick(Object.keys(PERS)), skills: speciesSkills(sp), hp: 1, spc: 1 };
@@ -376,6 +377,7 @@ async function hitFx(u, txt, cls) {
   await wait(550);
 }
 async function doAttack(a, targets, sk, mul, critCh) {
+  await atkFx(a, targets.filter(t => t.m.hp > 0), sk);
   for (const d of targets) {
     if (d.m.hp <= 0) continue;
     const r = calcDmg(a, d, sk, mul, critCh);
@@ -401,6 +403,15 @@ G.act = async kind => {
   if (B.busy) return;
   const u = B.actor;
   if (kind === "atake") return selectTarget(SKILLS.atake, "atake");
+  if (kind === "suri") {
+    B.busy = true; renderB();
+    const ok = await ask("", { title: "◎ SURI — sagutin para mag-scan · Answer to scan the enemies" });
+    if (ok) { B.right++; S.cp = Math.min(100, S.cp + 12); }
+    const add = ok ? 18 : 5;
+    for (const e of B.e) if (!SPECIES[e.m.sp].boss && e.m.hp > 0) S.scan[e.m.sp] = Math.min(200, (S.scan[e.m.sp] || 0) + add);
+    const weak = B.e.filter(e => e.m.hp > 0).map(e => `${SPECIES[e.m.sp].name}: mahina sa ${Object.keys(ELEM).filter(k => ELEM[k].beats.includes(SPECIES[e.m.sp].el)).map(k => ELEM[k].name).join("/") || "—"}`).join(" · ");
+    B.log = `◎ Scan +${add}% · ${weak}`; renderB(); await wait(1100); return nextTurn();
+  }
   if (kind === "guard") { B.busy = true; u.guard = true; u.wait *= 0.6; B.log = `${SPECIES[u.m.sp].name} ay nagdepensa. · guards.`; renderB(); await wait(500); return nextTurn(); }
   if (kind === "run") {
     B.busy = true; renderB();
@@ -436,7 +447,8 @@ async function execSkill(id, targets) {
   if (B.busy) return;
   B.busy = true; B.mode = null; renderB();
   const u = B.actor, sk = SKILLS[id];
-  const ok = await ask("", {});
+  if (id === "atake") { await doAttack(u, targets, sk, 1, 0.06); return nextTurn(); }
+  const ok = await ask("", { title: `✦ ${sk.name} — sagutin para sa buong lakas! · Answer for full power!` });
   if (ok) { B.right++; S.cp = Math.min(100, S.cp + 12); }
   u.m.spc -= sk.sp;
   if (sk.kind === "heal" || sk.kind === "buff") { if (ok || Math.random() < 0.5) await doSupport(u, sk, targets); else { B.log = "Nabigo... · It failed."; renderB(); await wait(500); } }
@@ -501,6 +513,7 @@ function checkEnd() {
 }
 function endBattle(won) {
   const opts = B.opts;
+  $("#bhud").classList.remove("on"); $("#bhud").innerHTML = ""; document.querySelectorAll(".bfloat").forEach(x => x.remove()); BS.scene = null; BS.focus = null;
   if (won === null) { B = null; save(); return opts.onEnd(false); }
   if (!won) {
     const lost = Math.floor(S.piso * 0.25); S.piso -= lost;

@@ -69,20 +69,20 @@ G.title = () => {
   const sv = loadSave();
   G._back = null;
   app().innerHTML = `<div class="title">
-    <div class="logo-art">${creatureSVG("lagablab")}${creatureSVG("silahis")}${creatureSVG("banoy")}</div>
+    <div class="logo-art">${creatureSVG("sira")}${creatureSVG("bulkan")}${creatureSVG("kidlathari")}</div>
     <h1>DIWA<span>CODE</span></h1>
     <div class="tag">Isang kuwento sa Sinagnet · A story of Sinagnet</div>
     <div class="col">
       ${sv && sv.v === 2 ? `<button class="btn gold" onclick="G.cont()">Magpatuloy · Continue<br><small>${esc(sv.name)} · Kabanata ${sv.chap + 1}</small></button>` : ""}
       <button class="btn" onclick="G.create()">Bagong Laro · New Game</button>
     </div>
-    <div class="dim small">Galaw: arrows/WASD o D-pad · Usap: Space/Enter o Ⓐ · Menu: M o ☰</div></div>`;
+    <div class="dim small">Galaw · Move: WASD / arrows / joystick · Usap · Talk: Space / Ⓐ · Menu: M / ☰</div></div>`;
 };
 G.cont = () => { S = loadSave(); closeUI(); applyFlags(); placePlayer(); drawObj(); };
 function applyFlags() { for (const k in S.flags) if (k.startsWith("chest_") && S.flags[k]) { const [, mp, x, y] = k.split(":").length === 3 ? ["", ...k.slice(6).split(":")] : []; if (mp && MAPS[mp]) MAPS[mp].set(+x, +y, "o"); } }
 function placePlayer() {
-  const p = S.pos; W.map = p.map; W.px = p.x; W.py = p.y; W.dir = p.dir || "down";
-  W.follower = { x: p.x, y: p.y }; showBanner(curMap());
+  const p = S.pos; W.map = p.map; W.fx = W.px = p.x; W.fy = W.py = p.y; W.dir = p.dir || "down"; W.ang = dirAngle(W.dir);
+  R3.snap = true; R3.builtFor = null; showBanner(curMap());
 }
 const LOOK = { gender: "lalaki", skin: 1, style: "short", hair: "#2a1a12", shirt: "#e0384a", diff: "katamtaman" };
 G.create = () => {
@@ -90,7 +90,7 @@ G.create = () => {
   G.create2 = () => {
     const name = $("#nm") ? $("#nm").value : "";
     app().innerHTML = `<div class="panel narrow"><h2>Sino ka? <small>Who are you?</small></h2>
-      <div class="creator"><canvas id="pv" width="96" height="96"></canvas><div>
+      <div class="creator"><div class="pv"><img src="${personPortrait(lookFrom(LOOK))}" alt=""></div><div>
       <label>Pangalan <small>(Name)</small></label><input id="nm" maxlength="12" placeholder="Pangalan" value="${esc(name)}">
       <label>Kasarian <small>(Gender)</small></label><div class="opts">${opt("gender", "lalaki", "Lalaki · Boy")}${opt("gender", "babae", "Babae · Girl")}</div></div></div>
       <label>Kulay ng balat <small>(Skin)</small></label><div class="opts">${SKIN.map((c, i) => opt("skin", i, "", `style="background:${c};width:38px;height:30px"`)).join("")}</div>
@@ -102,8 +102,6 @@ G.create = () => {
       ${loadSave() ? '<p class="small" style="color:#ff8a95">⚠ Papalitan nito ang lumang save mo. · This will overwrite your old save.</p>' : ""}
       <button class="btn gold" onclick="G.begin()">Simulan ang kuwento · Begin</button>
       <button class="btn" onclick="G.title()">← Bumalik</button></div>`;
-    const c = $("#pv").getContext("2d"); c.imageSmoothingEnabled = false; c.save(); c.scale(3, 3);
-    drawPerson(c, 0, 2, lookFrom(LOOK), "down", 0); c.restore();
   };
   G.create2();
 };
@@ -179,7 +177,7 @@ function chooseEgg() {
   return new Promise(res => {
     const eggs = [["pitik", "#ffb380", "#e8452c", "Apoy · Fire", "Matapang at malakas umatake. Brave, strong attacks."], ["patak", "#a8d4ff", "#2a6fb8", "Tubig · Water", "Matibay at marunong manggamot. Sturdy, learns healing."], ["bulak", "#f2f7ff", "#7fd3ff", "Hangin · Wind", "Napakabilis. Very fast."]];
     app().innerHTML = `<div class="panel"><h2>Pumili ng Itlog <small>Choose your partner's egg</small></h2><div class="eggs">
-      ${eggs.map(e => `<button class="egg" data-id="${e[0]}">${eggSVG(e[1], e[2])}<b>${e[3]}</b><div class="small dim">${e[4]}</div></button>`).join("")}</div></div>`;
+      ${eggs.map(e => `<button class="egg" data-id="${e[0]}"><img src="${eggPortrait([e[1], e[2]])}" alt=""><b>${e[3]}</b><div class="small dim">${e[4]}</div></button>`).join("")}</div></div>`;
     document.querySelectorAll(".egg").forEach(b => b.onclick = () => {
       const id = b.dataset.id;
       const m = newMon(id, 3); m.bond = 3; addMon(m); S.scan[id] = 0; save();

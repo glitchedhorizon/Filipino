@@ -9,4 +9,4 @@ Open `index.html` in a browser (desktop: arrows/WASD to move, Space/Enter to tal
 - Raise, evolve, de-evolve and awaken (Gising) Diwa; scan & convert wild Diwa; train with Filipino drills
 - Story chapters, side requests from the Kapihan board, dungeons and bosses
 
-Status: Prologue + Chapters 1–2 playable. Chapters 3–8 in progress.
+Status: 3D (Three.js) build. Prologue + Chapters 1–2 playable. Chapters 3–8 in progress.

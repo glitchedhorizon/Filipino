@@ -115,7 +115,7 @@ function buildWorld() {
   lg.rect(9, 1, 7, 5, "d");
   lg.set(12, 19, "1").warp("1", "sinag", 10, 14, "up");
   lg.npc({ id: "boss1", x: 12, y: 2, diwa: "ligaw", talk: () => EV.boss1(), cond: () => !F("ch1boss") });
-  lg.trig = { "12,10": () => EV.lagusanMid(), "12,6": () => EV.lagusanPre() };
+  lg.trig = {}; [11, 12, 13].forEach(x => { lg.trig[x + ",10"] = () => EV.lagusanMid(); lg.trig[x + ",6"] = () => EV.lagusanPre(); });
   lg.obj(3, 2, () => EV.chest("lagusan", 3, 2, "voicebox"));
   lg.obj(22, 14, () => EV.chest("lagusan", 22, 14, "gamot"));
   lg.obj(21, 3, () => EV.chest("lagusan", 21, 3, "kendi"));
@@ -146,7 +146,7 @@ function buildWorld() {
   pd.obj(4, 5, () => EV.chest("palengke_d", 4, 5, "gamot2"));
   pd.obj(21, 11, () => EV.chest("palengke_d", 21, 11, "buhay"));
   pd.obj(12, 8, () => EV.chest("palengke_d", 12, 8, "kendi"));
-  pd.trig = { "12,3": () => EV.pdPre() };
+  pd.trig = {}; for (let x = 10; x <= 15; x++) pd.trig[x + ",2"] = () => EV.pdPre();
 
   for (const m of [bahay, k, kp, sg, lg, pl, pd]) MAPS[m.id] = m;
 }
@@ -170,7 +170,7 @@ EV.prologue = async () => {
   if (ok) await say("Lola Iska", "Ay, ang galing! Marunong ka na pala! Halika rito, apo.", "Oh, how wonderful! You know some already! Come here, grandchild.");
   else await say("Lola Iska", "Hihi. \"Magandang umaga po\" ang sagot, apo. Halika rito.", "Hehe. The answer is \"Magandang umaga po\", grandchild. Come here.");
   setF("intro");
-  setObj("Kausapin si Lola", "Talk to Lola (walk with arrows/D-pad, talk with Ⓐ/Space)");
+  setObj("Kausapin si Lola", "Talk to Lola (move: joystick / WASD · talk: Ⓐ / Space)");
 };
 EV.lola = async () => {
   if (!F("askedPandesal")) {
