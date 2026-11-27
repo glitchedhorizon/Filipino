@@ -1,7 +1,7 @@
 // ===================== AUDIO: generated music & sound effects (Web Audio) =====================
 const AUD = {
   ctx: null, master: null, music: null, sfx: null, verb: null, timer: null, step: 0, next: 0, playing: null,
-  vol: { music: 0.7, sfx: 0.8 },
+  vol: { master: 0.9, music: 0.7, sfx: 0.8, amb: 0.7 },
 };
 
 AUD.init = function () {
@@ -9,10 +9,10 @@ AUD.init = function () {
   const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
   const ctx = AUD.ctx = new C();
   const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -18; comp.ratio.value = 3; comp.connect(ctx.destination);
-  AUD.master = ctx.createGain(); AUD.master.gain.value = 0.9; AUD.master.connect(comp);
+  AUD.master = ctx.createGain(); AUD.master.gain.value = AUD.vol.master; AUD.master.connect(comp);
   AUD.music = ctx.createGain(); AUD.music.gain.value = 0; AUD.music.connect(AUD.master);
   AUD.sfx = ctx.createGain(); AUD.sfx.gain.value = AUD.vol.sfx; AUD.sfx.connect(AUD.master);
-  AUD.amb = ctx.createGain(); AUD.amb.gain.value = AUD.vol.sfx; AUD.amb.connect(AUD.master);
+  AUD.amb = ctx.createGain(); AUD.amb.gain.value = AUD.vol.amb; AUD.amb.connect(AUD.master);
   // reverb from generated impulse
   const len = ctx.sampleRate * 3.2, ir = ctx.createBuffer(2, len, ctx.sampleRate);
   for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6); }
@@ -126,7 +126,13 @@ AUD.stopMusic = function (fade) {
   const g = AUD.music.gain, t = AUD.ctx.currentTime; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0, t + fade);
   setTimeout(() => { if (AUD.music.gain.value < 0.01) { AUD.playing = null; clearInterval(AUD.timer); } }, fade * 1000 + 50);
 };
-AUD.setVol = function (k, v) { AUD.vol[k] = v; if (!AUD.ctx) return; if (k === "music" && AUD.playing) AUD.music.gain.setTargetAtTime(v, AUD.ctx.currentTime, 0.1); if (k === "sfx") { AUD.sfx.gain.setTargetAtTime(v, AUD.ctx.currentTime, 0.05); AUD.amb.gain.setTargetAtTime(v, AUD.ctx.currentTime, 0.05); } };
+AUD.setVol = function (k, v) {
+  AUD.vol[k] = v; if (!AUD.ctx) return; const t = AUD.ctx.currentTime;
+  if (k === "master") AUD.master.gain.setTargetAtTime(v, t, 0.05);
+  if (k === "music" && AUD.playing) AUD.music.gain.setTargetAtTime(v, t, 0.1);
+  if (k === "sfx") AUD.sfx.gain.setTargetAtTime(v, t, 0.05);
+  if (k === "amb") AUD.amb.gain.setTargetAtTime(v, t, 0.1);
+};
 
 // ---------- sound effects ----------
 function tone(type, f0, f1, t, dur, vel) {
@@ -135,10 +141,21 @@ function tone(type, f0, f1, t, dur, vel) {
   g.gain.setValueAtTime(vel, t); g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
   o.connect(g); g.connect(AUD.sfx); o.start(t); o.stop(t + dur + 0.02);
 }
+function noiseSweep(t, dur, f0, f1, vel) {
+  const ctx = AUD.ctx, len = Math.floor(ctx.sampleRate * dur), b = ctx.createBuffer(1, len, ctx.sampleRate), d = b.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  const src = ctx.createBufferSource(); src.buffer = b;
+  const bp = ctx.createBiquadFilter(); bp.type = "bandpass"; bp.Q.value = 1.2; bp.frequency.setValueAtTime(f0, t); bp.frequency.exponentialRampToValueAtTime(f1, t + dur * 0.6); bp.frequency.exponentialRampToValueAtTime(f0 * 1.5, t + dur);
+  const g = ctx.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vel, t + dur * 0.5); g.gain.linearRampToValueAtTime(0, t + dur);
+  src.connect(bp); bp.connect(g); g.connect(AUD.sfx); g.connect(AUD.verb); src.start(t);
+}
 AUD.sfxPlay = function (name) {
   if (!AUD.ctx) return; const t = AUD.ctx.currentTime;
   if (name === "move") tone("sine", 1050, 1180, t, 0.06, 0.05);
   if (name === "ok") { tone("sine", 587.3, null, t, 0.4, 0.07); tone("sine", 880, null, t + 0.06, 0.5, 0.05); }
   if (name === "back") { tone("sine", 660, 440, t, 0.18, 0.05); }
+  if (name === "tick") tone("triangle", 1800, null, t, 0.03, 0.04);
+  if (name === "whoosh") noiseSweep(t, 1.8, 300, 2400, 0.18);
+  if (name === "dive") { noiseSweep(t, 2.6, 200, 6000, 0.22); tone("sine", 220, 55, t, 2.4, 0.12); tone("sine", 1760, 3520, t + 1.6, 0.9, 0.03); }
   if (name === "start") { tone("sine", 146.8, null, t, 2.2, 0.12); tone("sine", 293.7, null, t + 0.02, 2.0, 0.06); tone("triangle", 587.3, null, t + 0.25, 1.8, 0.05); tone("sine", 880, null, t + 0.5, 2.2, 0.035); }
 };

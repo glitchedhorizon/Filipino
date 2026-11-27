@@ -2,7 +2,8 @@
 // 3:07 a.m. A rooftop in Manila in the rain. A phone lies face-up on the wet concrete,
 // its screen full of static. Something without a face flickers through it.
 const TT = { on: false, t: 0, state: "intro", sel: 0, items: [], drops: null, splashes: [], flash: 0, nextBolt: 6 };
-const SET = (() => { try { return Object.assign({ music: 0.7, sfx: 0.8, tr: true }, JSON.parse(localStorage.getItem("diwa_settings") || "{}")); } catch (e) { return { music: 0.7, sfx: 0.8, tr: true }; } })();
+const SET_DEFAULT = { master: 0.9, music: 0.7, sfx: 0.8, amb: 0.7, textSpeed: "katamtaman", english: "pindot", autoadv: false, quality: "mataas", grain: true, bars: true, flash: !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches), sway: true };
+const SET = (() => { try { return Object.assign({}, SET_DEFAULT, JSON.parse(localStorage.getItem("diwa_settings") || "{}")); } catch (e) { return Object.assign({}, SET_DEFAULT); } })();
 function saveSettings() { try { localStorage.setItem("diwa_settings", JSON.stringify(SET)); } catch (e) {} }
 const rand = (a, b) => a + Math.random() * (b - a);
 const $ = s => document.querySelector(s);
@@ -69,7 +70,6 @@ function titleBuild() {
   sc.background = new THREE.Color(0x070a10);
   const cam = TT.cam = new THREE.PerspectiveCamera(42, 1, 0.02, 500);
   // a floor-level shot: the lens sits on the wet concrete beside the phone
-  TT.camBase = new THREE.Vector3(-0.1, 0.3, 0.95); TT.look = new THREE.Vector3(0.3, -1.12, -8);
   sc.fog = new THREE.FogExp2(0x0b0f17, 0.022);
 
   // light: cold sky, sodium glow rising from the streets below, the phone's own light
@@ -158,16 +158,41 @@ function crackTex() {
   for (let i = 0; i < 9; i++) { c.beginPath(); c.moveTo(ox, oy); let x = ox, y = oy, a = rand(0, 6.28); for (let k = 0; k < 6; k++) { a += rand(-0.5, 0.5); x += Math.cos(a) * rand(8, 22); y += Math.sin(a) * rand(8, 22); c.lineTo(x, y); } c.stroke(); }
   const t = new THREE.CanvasTexture(cv); return t;
 }
+// Each menu lives in its own place in the scene; the camera travels between them.
+function shots() {
+  const port = innerWidth / innerHeight < 0.9;
+  return {
+    menu: port ? { pos: [0.0, 0.5, 1.05], look: [0.1, -2.5, -8], fov: 72, focus: 0.93, sway: 1 } : { pos: [-0.1, 0.3, 0.95], look: [0.3, -1.12, -8], fov: 46, focus: 0.86, sway: 1 },
+    settings: port ? { pos: [0.9, 1.6, -6.5], look: [2.5, -3, -40], fov: 74, focus: 40, sway: 0.6 } : { pos: [1.7, 1.5, -6.7], look: [-6, -3.5, -40], fov: 52, focus: 40, sway: 0.6 },
+    dive: { pos: [0.12, 0.085, 0.13], look: [0.12, 0, 0.115], fov: port ? 64 : 44, focus: 0.085, sway: 0 },
+  };
+}
+const ease = k => k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+function camTo(name, dur) {
+  return new Promise(res => {
+    const S0 = TT.cur, S1 = shots()[name];
+    TT.shotName = name;
+    TT.tw = { from: { pos: S0.pos.clone(), look: S0.look.clone(), fov: S0.fov, focus: S0.focus, sway: S0.sway }, to: S1, t0: performance.now(), t: 0, dur: dur || 2, res };
+  });
+}
 function titleResize() {
   const w = innerWidth, h = innerHeight;
   TT.renderer.setSize(w, h, false); TT.composer.setSize(w, h); TT.bloom.resolution.set(w / 2, h / 2);
   TT.cam.aspect = w / h;
-  // portrait screens: wider lens, slightly higher, so the phone and the skyline both fit
-  const port = w / h < 0.9;
-  TT.cam.fov = port ? 72 : 46;
-  TT.camBase.set(port ? 0.0 : -0.1, port ? 0.5 : 0.3, port ? 1.05 : 0.95); TT.look.set(port ? 0.1 : 0.3, port ? -2.5 : -1.12, -8);
-  if (TT.bokeh) { TT.bokeh.uniforms.aspect.value = w / h; }
-  TT.cam.updateProjectionMatrix();
+  if (TT.bokeh) TT.bokeh.uniforms.aspect.value = w / h;
+  const S1 = shots()[TT.shotName || "menu"];
+  if (!TT.cur) TT.cur = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 46, focus: 1, sway: 1 };
+  if (!TT.tw) { TT.cur.pos.fromArray(S1.pos); TT.cur.look.fromArray(S1.look); TT.cur.fov = S1.fov; TT.cur.focus = S1.focus; TT.cur.sway = S1.sway; }
+  applyQuality();
+}
+function applyQuality() {
+  if (!TT.renderer) return;
+  const q = SET.quality, dpr = window.devicePixelRatio || 1;
+  TT.renderer.setPixelRatio(q === "mababa" ? Math.min(dpr, 0.85) : q === "katamtaman" ? Math.min(dpr, 1.25) : Math.min(dpr, 1.75));
+  TT.renderer.setSize(innerWidth, innerHeight, false); TT.composer.setSize(innerWidth, innerHeight);
+  if (TT.bokeh) TT.bokeh.enabled = q === "mataas";
+  if (TT.bloom) TT.bloom.enabled = q !== "mababa";
+  if (TT.rain) TT.rain.geometry.setDrawRange(0, q === "mababa" ? 1200 : 3600);
 }
 function titleFrame(dt) {
   TT.t += dt; const t = TT.t;
@@ -181,22 +206,70 @@ function titleFrame(dt) {
   // phone: static, with rare flickers of the faceless figure
   TT.scrPhase = (TT.scrPhase || 0) + dt;
   let show = null; const ph = t % 9;
-  if (ph > 6.2 && ph < 6.55) show = "face"; else if (ph > 3.0 && ph < 3.25) show = "word"; else if (ph > 0.5 && ph < 2.2) show = "text";
+  if (TT.diving) show = null; else if (ph > 6.2 && ph < 6.55) show = "face"; else if (ph > 3.0 && ph < 3.25) show = "word"; else if (ph > 0.5 && ph < 2.2) show = "text";
   if (TT.scrPhase > 1 / 24) { TT.scrPhase = 0; TT.scrTex._draw(t, show); }
   TT.phoneLight.intensity = (show === "face" ? 0.5 : 1.3) + Math.random() * 0.35;
   // lightning
   TT.nextBolt -= dt;
   if (TT.nextBolt <= 0) { TT.flash = 1; TT.nextBolt = rand(9, 18); if (TT.state !== "intro") AUD.thunder && AUD.thunder(rand(0.6, 1.8)); }
-  if (TT.flash > 0) { TT.flash -= dt * 1.6; const f = Math.max(0, TT.flash) * (Math.random() < 0.7 ? 1 : 0.3); TT.bolt.intensity = f * 3; TT.scene.background.setRGB(0.027 + f * 0.25, 0.04 + f * 0.28, 0.063 + f * 0.34); TT.hemi.intensity = 0.55 + f * 1.5; }
-  // camera: a slow, handheld drift
-  const c = TT.cam;
-  c.position.set(TT.camBase.x + Math.sin(t * 0.21) * 0.05, TT.camBase.y + Math.sin(t * 0.33) * 0.02, TT.camBase.z + Math.sin(t * 0.17) * 0.04);
-  c.lookAt(TT.look.x + Math.sin(t * 0.12) * 0.05, TT.look.y, TT.look.z);
+  if (TT.flash > 0) { TT.flash -= dt * 1.6; const f = Math.max(0, TT.flash) * (Math.random() < 0.7 ? 1 : 0.3) * (SET.flash ? 0.18 : 1); TT.bolt.intensity = f * 3; TT.scene.background.setRGB(0.027 + f * 0.25, 0.04 + f * 0.28, 0.063 + f * 0.34); TT.hemi.intensity = 0.55 + f * 1.5; }
+  // camera: travel between shots, plus a slow handheld drift
+  const cur = TT.cur;
+  if (TT.tw) {
+    const w = TT.tw; w.t = (performance.now() - w.t0) / 1000 / w.dur; /* wall-clock, so slow devices do not slow the move */ const k = ease(Math.min(1, w.t)), A = w.from, B = w.to;
+    cur.pos.copy(A.pos).lerp(new THREE.Vector3().fromArray(B.pos), k);
+    cur.look.copy(A.look).lerp(new THREE.Vector3().fromArray(B.look), k);
+    cur.fov = A.fov + (B.fov - A.fov) * k; cur.focus = A.focus + (B.focus - A.focus) * k; cur.sway = A.sway + (B.sway - A.sway) * k;
+    // arc upward mid-flight so the camera never clips through the parapet
+    if (TT.shotName === "settings" || A.pos.z < -5) cur.pos.y += Math.sin(k * Math.PI) * 0.6;
+    if (w.t >= 1) { TT.tw = null; w.res(); }
+  }
+  const sw = cur.sway * (SET.sway ? 1 : 0.15), c = TT.cam;
+  c.position.set(cur.pos.x + Math.sin(t * 0.21) * 0.05 * sw, cur.pos.y + Math.sin(t * 0.33) * 0.02 * sw, cur.pos.z + Math.sin(t * 0.17) * 0.04 * sw);
+  c.lookAt(cur.look.x + Math.sin(t * 0.12) * 0.05 * sw, cur.look.y, cur.look.z);
+  if (Math.abs(c.fov - cur.fov) > 0.01) { c.fov = cur.fov; c.updateProjectionMatrix(); }
+  if (TT.bokeh) TT.bokeh.uniforms.focus.value = cur.focus;
+  pollPad();
   TT.composer.render();
 }
 
-// ---------- UI ----------
+
+// ===================== UI: main menu, settings, transitions =====================
 function hasSave() { try { return !!localStorage.getItem("diwa_save_v3"); } catch (e) { return false; } }
+const MENU = [
+  { k: "cont", fil: "Magpatuloy", en: "Continue", d: ["Ituloy ang iyong kuwento.", "Pick up where you left off."], off: () => !hasSave(), offd: ["Wala pang naka-save na laro.", "No saved game yet."] },
+  { k: "new", fil: "Bagong Laro", en: "New Game", d: ["Magsimula ng bagong kuwento.", "Begin a new story."] },
+  { k: "set", fil: "Ayos", en: "Settings", d: ["Tunog, larawan, at kontrol.", "Sound, display and controls."] },
+];
+const TABS = [
+  { id: "tunog", fil: "Tunog", en: "Audio", rows: [
+    { k: "master", t: "slider", fil: "Kabuuang lakas", en: "Master volume", d: "Lakas ng lahat ng tunog. · Overall loudness of everything." },
+    { k: "music", t: "slider", fil: "Musika", en: "Music", d: "Ang himig ng laro. · The game's music." },
+    { k: "sfx", t: "slider", fil: "Mga epekto", en: "Sound effects", d: "Mga tunog ng menu at laban. · Menu and battle sounds." },
+    { k: "amb", t: "slider", fil: "Ulan at paligid", en: "Rain & ambience", d: "Ulan, kulog, at ingay ng lungsod. · Rain, thunder and the city." },
+  ] },
+  { id: "laro", fil: "Laro", en: "Game", rows: [
+    { k: "textSpeed", t: "choice", fil: "Bilis ng teksto", en: "Text speed", opts: [["mabagal", "Mabagal", "Slow"], ["katamtaman", "Katamtaman", "Normal"], ["mabilis", "Mabilis", "Fast"]], d: "Gaano kabilis lumabas ang mga salita sa usapan. · How fast dialogue text appears." },
+    { k: "english", t: "choice", fil: "Salin sa Ingles", en: "English translation", opts: [["laging", "Laging nakikita", "Always shown"], ["pindot", "Kapag pinindot", "On tap"], ["wala", "Nakatago", "Hidden"]], d: "Para sa pag-aaral: subukang intindihin muna bago tumingin. · For learning: try to understand first, then check." },
+    { k: "autoadv", t: "toggle", fil: "Kusang pagpapatuloy", en: "Auto-advance dialogue", d: "Kusang lilipat ang usapan pagkatapos basahin. · Dialogue moves on by itself." },
+  ] },
+  { id: "larawan", fil: "Larawan", en: "Display", rows: [
+    { k: "quality", t: "choice", fil: "Kalidad", en: "Graphics quality", opts: [["mababa", "Mababa", "Low"], ["katamtaman", "Katamtaman", "Medium"], ["mataas", "Mataas", "High"]], d: "Ibaba kung bumabagal ang laro. · Lower this if the game runs slowly." },
+    { k: "grain", t: "toggle", fil: "Butil ng pelikula", en: "Film grain", d: "Pinong butil na parang lumang pelikula. · A fine film-like grain." },
+    { k: "bars", t: "toggle", fil: "Sinematikong guhit", en: "Cinematic bars", d: "Itim na guhit sa itaas at ibaba. · Black bars at the top and bottom." },
+    { k: "sway", t: "toggle", fil: "Galaw ng kamera", en: "Camera sway", d: "Bahagyang paggalaw ng kamera. · Gentle handheld camera motion." },
+    { k: "flash", t: "toggle", fil: "Bawasan ang kislap", en: "Reduce flashing lights", d: "Pinahihina ang kidlat at biglang liwanag. · Softens lightning and sudden flashes." },
+  ] },
+  { id: "kontrol", fil: "Kontrol", en: "Controls", rows: [
+    { t: "info", fil: "Galaw at pagpili", en: "Move / select", keys: ["↑ ↓ ← →", "D-pad / L-stick", "Swipe / tap"] },
+    { t: "info", fil: "Piliin", en: "Confirm", keys: ["Enter / Space", "A / ✕", "Tap"] },
+    { t: "info", fil: "Bumalik", en: "Back", keys: ["Esc / Backspace", "B / ○", "← button"] },
+    { t: "info", fil: "Lipat ng tab", en: "Switch tab", keys: ["Q / E", "LB / RB", "Tap a tab"] },
+    { t: "info", fil: "Ibalik sa dati", en: "Reset to default", keys: ["R", "Y / △", "Reset button"] },
+  ] },
+];
+const UI = { tab: 0, row: 0, pad: false };
+
 function titleUI() {
   $("#title").innerHTML = `
     <div class="t-logo">
@@ -206,60 +279,192 @@ function titleUI() {
     </div>
     <div class="t-press" id="tpress">Pindutin upang magsimula<small>Press any button</small></div>
     <nav class="t-menu" id="tmenu" aria-label="Main menu"></nav>
-    <div class="t-panel" id="tpanel" hidden></div>
+    <div class="t-desc" id="tdesc"></div>
+    <section class="t-set" id="tset" aria-label="Settings" hidden></section>
+    <div class="t-note" id="tnote" hidden></div>
+    <div class="t-hints" id="thints"></div>
     <div class="t-foot">v0.1</div>`;
+  applyDisplay();
 }
-const MENU = () => [
-  hasSave() ? { k: "cont", fil: "Magpatuloy", en: "Continue" } : null,
-  { k: "new", fil: "Bagong Laro", en: "New Game" },
-  { k: "set", fil: "Ayos", en: "Settings" },
-].filter(Boolean);
+function hints(list) {
+  const g = UI.pad;
+  const glyph = { ok: g ? "Ⓐ" : "⏎", back: g ? "Ⓑ" : "Esc", nav: g ? "✚" : "↑↓", lr: g ? "✚" : "←→", tab: g ? "LB/RB" : "Q/E", reset: g ? "Ⓨ" : "R" };
+  const lab = { ok: ["Piliin", "Select"], back: ["Bumalik", "Back"], nav: ["Pumili", "Move"], lr: ["Baguhin", "Change"], tab: ["Tab", "Tab"], reset: ["Ibalik", "Reset"] };
+  $("#thints").innerHTML = list.map(k => `<button class="hint" data-h="${k}"><kbd>${glyph[k]}</kbd>${lab[k][0]}<small>${lab[k][1]}</small></button>`).join("");
+  document.querySelectorAll(".hint").forEach(b => b.onclick = () => input(b.dataset.h === "nav" ? "down" : b.dataset.h === "lr" ? "right" : b.dataset.h === "tab" ? "tabR" : b.dataset.h));
+}
+
+// ---------- main menu ----------
 function drawMenu() {
-  TT.items = MENU(); TT.sel = Math.min(TT.sel, TT.items.length - 1);
-  $("#tmenu").innerHTML = TT.items.map((m, i) => `<button class="t-item ${i === TT.sel ? "sel" : ""}" data-i="${i}"><b>${m.fil}</b><small>${m.en}</small></button>`).join("");
-  document.querySelectorAll(".t-item").forEach(b => {
-    b.onpointerenter = () => { if (TT.sel !== +b.dataset.i) { TT.sel = +b.dataset.i; AUD.sfxPlay("move"); drawMenu(); } };
-    b.onclick = () => { TT.sel = +b.dataset.i; choose(); };
+  const el = $("#tmenu");
+  el.innerHTML = MENU.map((m, i) => { const off = m.off && m.off(); return `<button class="t-item ${i === TT.sel ? "sel" : ""} ${off ? "off" : ""}" data-i="${i}" ${off ? 'aria-disabled="true"' : ""}><b>${m.fil}</b><small>${m.en}</small></button>`; }).join("");
+  const m = MENU[TT.sel], off = m.off && m.off(), d = off ? m.offd : m.d;
+  $("#tdesc").innerHTML = `<span>${d[0]}</span><small>${d[1]}</small>`;
+  el.querySelectorAll(".t-item").forEach(b => {
+    b.onpointerenter = () => { const i = +b.dataset.i; if (TT.sel !== i && !(MENU[i].off && MENU[i].off())) { TT.sel = i; AUD.sfxPlay("move"); drawMenu(); } };
+    b.onclick = () => { const i = +b.dataset.i; if (MENU[i].off && MENU[i].off()) return AUD.sfxPlay("back"); TT.sel = i; choose(); };
   });
+  hints(["nav", "ok"]);
 }
+function moveMenu(d) {
+  for (let n = 0; n < MENU.length; n++) { TT.sel = (TT.sel + d + MENU.length) % MENU.length; if (!(MENU[TT.sel].off && MENU[TT.sel].off())) break; }
+  AUD.sfxPlay("move"); drawMenu();
+}
+function showMenu(on) { $("#title").classList.toggle("menu-on", on); }
 function pressStart() {
   if (TT.state !== "press") return;
-  AUD.init(); AUD.setVol("music", SET.music); AUD.setVol("sfx", SET.sfx);
+  AUD.init(); applyAudio();
   AUD.sfxPlay("start"); AUD.playTitle();
-  TT.state = "menu"; $("#title").classList.add("menu-on"); drawMenu();
+  TT.sel = MENU.findIndex(m => !(m.off && m.off()));
+  TT.state = "menu"; $("#title").classList.add("started"); showMenu(true); drawMenu();
 }
-function choose() {
-  const m = TT.items[TT.sel]; if (!m) return;
+async function choose() {
+  const m = MENU[TT.sel]; if (!m || (m.off && m.off())) return;
   AUD.sfxPlay("ok");
   if (m.k === "set") return openSettings();
-  return openPanel(`<h2>${m.fil}</h2><p>Susunod: ang pambungad na eksena at ang pagpili ng karakter.</p><p class="en">Next to be built: the opening cutscene, then choosing your character.</p>`);
+  if (m.k === "new" || m.k === "cont") return dive();
 }
-function openPanel(html) {
-  TT.state = "panel";
-  const p = $("#tpanel"); p.hidden = false;
-  p.innerHTML = `<div class="t-card">${html}<button class="t-back" id="tback">Bumalik <small>Back</small></button></div>`;
-  $("#tback").onclick = closePanel; $("#tback").focus();
+
+// ---------- transition: into the phone ----------
+async function dive() {
+  TT.state = "busy"; showMenu(false); $("#title").classList.add("hide-logo"); $("#thints").innerHTML = "";
+  AUD.sfxPlay("dive");
+  TT.diving = true;
+  await camTo("dive", 2.4);
+  $("#static").classList.add("on");
+  await wait(1100);
+  const n = $("#tnote"); n.hidden = false;
+  n.innerHTML = `<div><b>Ang Gabing Tumahimik</b><span>Ang pambungad na eksena ang susunod na gagawin.</span><small>The opening cutscene is the next piece to be built.</small><button class="t-back" id="tnback">Bumalik <small>Back</small></button></div>`;
+  TT.state = "note"; hints(["back"]);
+  $("#tnback").onclick = () => input("back");
 }
-function closePanel() { AUD.sfxPlay("back"); $("#tpanel").hidden = true; TT.state = "menu"; drawMenu(); }
-function openSettings() {
-  openPanel(`<h2>Ayos <small>Settings</small></h2>
-    <label class="t-row" for="vm"><span>Musika <small>Music</small></span><input id="vm" type="range" min="0" max="1" step="0.05" value="${SET.music}"></label>
-    <label class="t-row" for="vs"><span>Tunog <small>Sound</small></span><input id="vs" type="range" min="0" max="1" step="0.05" value="${SET.sfx}"></label>
-    <label class="t-row" for="vt"><span>Ipakita ang salin <small>Show English</small></span><input id="vt" type="checkbox" ${SET.tr ? "checked" : ""}></label>`);
-  $("#vm").oninput = e => { SET.music = +e.target.value; AUD.setVol("music", SET.music); saveSettings(); };
-  $("#vs").oninput = e => { SET.sfx = +e.target.value; AUD.setVol("sfx", SET.sfx); saveSettings(); };
-  $("#vs").onchange = () => AUD.sfxPlay("ok");
-  $("#vt").onchange = e => { SET.tr = e.target.checked; saveSettings(); };
+async function undive() {
+  TT.state = "busy"; AUD.sfxPlay("back");
+  $("#tnote").hidden = true; $("#static").classList.remove("on");
+  TT.diving = false;
+  await camTo("menu", 2.0);
+  $("#title").classList.remove("hide-logo"); TT.state = "menu"; showMenu(true); drawMenu();
 }
+
+// ---------- settings ----------
+async function openSettings() {
+  TT.state = "busy"; showMenu(false); $("#title").classList.add("hide-logo"); $("#thints").innerHTML = "";
+  AUD.sfxPlay("whoosh");
+  await camTo("settings", 2.2);
+  UI.row = 0; drawSettings();
+  const p = $("#tset"); p.hidden = false; requestAnimationFrame(() => p.classList.add("in"));
+  TT.state = "settings";
+}
+async function closeSettings() {
+  TT.state = "busy"; AUD.sfxPlay("back");
+  const p = $("#tset"); p.classList.remove("in"); await wait(350); p.hidden = true;
+  AUD.sfxPlay("whoosh");
+  await camTo("menu", 2.0);
+  $("#title").classList.remove("hide-logo"); TT.state = "menu"; showMenu(true); drawMenu();
+}
+const valLabel = (r) => {
+  const v = SET[r.k];
+  if (r.t === "slider") return Math.round(v * 100);
+  if (r.t === "toggle") return v ? "Bukas" : "Sarado";
+  const o = r.opts.find(o => o[0] === v) || r.opts[0]; return o[1];
+};
+function drawSettings() {
+  const T = TABS[UI.tab], rows = T.rows;
+  UI.row = Math.min(UI.row, rows.length - 1);
+  const r = rows[UI.row];
+  $("#tset").innerHTML = `
+    <header><h2>Ayos <small>Settings</small></h2>
+      <nav class="tabs" role="tablist">${TABS.map((t, i) => `<button role="tab" aria-selected="${i === UI.tab}" class="tab ${i === UI.tab ? "on" : ""}" data-t="${i}">${t.fil}<small>${t.en}</small></button>`).join("")}</nav></header>
+    <div class="rows" role="list">${rows.map((r, i) => rowHTML(r, i)).join("")}</div>
+    <footer><p class="rdesc">${r.d ? esc(r.d.split(" · ")[0]) + `<small>${esc(r.d.split(" · ")[1] || "")}</small>` : `${esc(r.fil)}<small>${esc(r.en)}</small>`}</p>
+      ${T.id === "kontrol" ? "" : `<button class="reset" id="sreset">Ibalik sa dati <small>Reset tab</small></button>`}</footer>`;
+  const P = $("#tset");
+  P.querySelectorAll(".tab").forEach(b => b.onclick = () => { UI.tab = +b.dataset.t; UI.row = 0; AUD.sfxPlay("move"); drawSettings(); });
+  P.querySelectorAll(".row").forEach(el => {
+    const i = +el.dataset.i;
+    el.onpointerenter = () => { if (UI.row !== i) { UI.row = i; AUD.sfxPlay("move"); drawSettings(); } };
+    el.querySelectorAll("[data-d]").forEach(b => b.onclick = e => { e.stopPropagation(); UI.row = i; change(+b.dataset.d); });
+    const tg = el.querySelector(".tgl"); if (tg) tg.onclick = e => { e.stopPropagation(); UI.row = i; change(1); };
+    const sl = el.querySelector("input[type=range]");
+    if (sl) { sl.oninput = e => { UI.row = i; SET[rows[i].k] = +e.target.value / 100; apply(rows[i].k); el.querySelector(".v").textContent = e.target.value; e.target.style.setProperty("--p", e.target.value + "%"); }; sl.onchange = () => { saveSettings(); AUD.sfxPlay("tick"); }; }
+  });
+  const rs = $("#sreset"); if (rs) rs.onclick = () => input("reset");
+  hints(T.id === "kontrol" ? ["tab", "back"] : ["nav", "lr", "tab", "reset", "back"]);
+  const sel = P.querySelector(".row.sel"); if (sel) sel.scrollIntoView({ block: "nearest" });
+}
+function rowHTML(r, i) {
+  const sel = i === UI.row ? "sel" : "";
+  if (r.t === "info") return `<div class="row info ${sel}" data-i="${i}" role="listitem"><span class="lb">${r.fil}<small>${r.en}</small></span><span class="keys">${r.keys.map((k, j) => `<kbd title="${["Keyboard", "Controller", "Touch"][j]}">${k}</kbd>`).join("")}</span></div>`;
+  let ctl = "";
+  if (r.t === "slider") ctl = `<span class="sl"><button data-d="-1" aria-label="Lower">−</button><input type="range" min="0" max="100" step="5" value="${Math.round(SET[r.k] * 100)}" style="--p:${Math.round(SET[r.k] * 100)}%" aria-label="${r.en}"><button data-d="1" aria-label="Higher">+</button><span class="v">${valLabel(r)}</span></span>`;
+  if (r.t === "toggle") ctl = `<button class="tgl ${SET[r.k] ? "on" : ""}" role="switch" aria-checked="${!!SET[r.k]}" aria-label="${r.en}"><i></i><span>${valLabel(r)}</span></button>`;
+  if (r.t === "choice") { const o = r.opts.find(o => o[0] === SET[r.k]) || r.opts[0]; ctl = `<span class="ch"><button data-d="-1" aria-label="Previous">◀</button><span class="cv">${o[1]}<small>${o[2]}</small></span><button data-d="1" aria-label="Next">▶</button></span><span class="dots">${r.opts.map(x => `<i class="${x[0] === SET[r.k] ? "on" : ""}"></i>`).join("")}</span>`; }
+  return `<div class="row ${sel}" data-i="${i}" role="listitem"><span class="lb">${r.fil}<small>${r.en}</small></span>${ctl}</div>`;
+}
+function change(d) {
+  const r = TABS[UI.tab].rows[UI.row]; if (!r || r.t === "info") return;
+  if (r.t === "slider") SET[r.k] = Math.max(0, Math.min(1, Math.round((SET[r.k] + d * 0.05) * 100) / 100));
+  if (r.t === "toggle") SET[r.k] = !SET[r.k];
+  if (r.t === "choice") { const i = r.opts.findIndex(o => o[0] === SET[r.k]); SET[r.k] = r.opts[(i + d + r.opts.length) % r.opts.length][0]; }
+  apply(r.k); saveSettings(); AUD.sfxPlay("tick"); drawSettings();
+}
+function resetTab() {
+  for (const r of TABS[UI.tab].rows) if (r.k) { SET[r.k] = SET_DEFAULT[r.k]; apply(r.k); }
+  saveSettings(); AUD.sfxPlay("ok"); drawSettings();
+}
+function apply(k) {
+  if (["master", "music", "sfx", "amb"].includes(k)) applyAudio();
+  if (["grain", "bars"].includes(k)) applyDisplay();
+  if (k === "quality") applyQuality();
+}
+function applyAudio() { if (!AUD.ctx) return; AUD.setVol("master", SET.master); AUD.setVol("music", SET.music); AUD.setVol("sfx", SET.sfx); AUD.setVol("amb", SET.amb); }
+function applyDisplay() { $("#grain").hidden = !SET.grain; document.querySelector(".bars").hidden = !SET.bars; }
+
+// ---------- one input layer for keyboard, controller and touch ----------
+function input(a) {
+  if (!TT.on) return;
+  if (TT.state === "press") return pressStart();
+  if (TT.state === "menu") {
+    if (a === "up") moveMenu(-1); if (a === "down") moveMenu(1); if (a === "ok") choose();
+    return;
+  }
+  if (TT.state === "note") { if (a === "back" || a === "ok") undive(); return; }
+  if (TT.state === "settings") {
+    const rows = TABS[UI.tab].rows;
+    if (a === "back") return closeSettings();
+    if (a === "up") { UI.row = (UI.row - 1 + rows.length) % rows.length; AUD.sfxPlay("move"); drawSettings(); }
+    if (a === "down") { UI.row = (UI.row + 1) % rows.length; AUD.sfxPlay("move"); drawSettings(); }
+    if (a === "left") change(-1); if (a === "right") change(1);
+    if (a === "ok") { const r = rows[UI.row]; if (r.t === "toggle" || r.t === "choice") change(1); }
+    if (a === "tabL" || a === "tabR") { UI.tab = (UI.tab + (a === "tabR" ? 1 : -1) + TABS.length) % TABS.length; UI.row = 0; AUD.sfxPlay("move"); drawSettings(); }
+    if (a === "reset" && TABS[UI.tab].id !== "kontrol") resetTab();
+  }
+}
+const KEYMAP = { ArrowUp: "up", w: "up", ArrowDown: "down", s: "down", ArrowLeft: "left", a: "left", ArrowRight: "right", d: "right", Enter: "ok", " ": "ok", Escape: "back", Backspace: "back", q: "tabL", e: "tabR", r: "reset" };
 addEventListener("keydown", e => {
   if (!TT.on) return;
-  if (TT.state === "press") { if (!e.repeat) pressStart(); return; }
-  if (TT.state === "panel") { if (e.key === "Escape" || e.key === "Backspace") closePanel(); return; }
-  if (TT.state !== "menu") return;
-  if (e.key === "ArrowDown" || e.key === "s") { TT.sel = (TT.sel + 1) % TT.items.length; AUD.sfxPlay("move"); drawMenu(); e.preventDefault(); }
-  if (e.key === "ArrowUp" || e.key === "w") { TT.sel = (TT.sel - 1 + TT.items.length) % TT.items.length; AUD.sfxPlay("move"); drawMenu(); e.preventDefault(); }
-  if (e.key === "Enter" || e.key === " ") { choose(); e.preventDefault(); }
+  if (document.activeElement && document.activeElement.type === "range" && (e.key === "ArrowLeft" || e.key === "ArrowRight")) { e.preventDefault(); }
+  UI.pad = false;
+  if (TT.state === "press") { if (!e.repeat) input("ok"); return; }
+  const a = KEYMAP[e.key] || KEYMAP[e.key.toLowerCase()]; if (!a) return;
+  e.preventDefault(); input(a);
 });
+// controller (Gamepad API), polled every frame with key-repeat
+const PAD = { held: {}, next: {} };
+function pollPad() {
+  const pads = navigator.getGamepads ? navigator.getGamepads() : []; const gp = pads && [...pads].find(p => p);
+  if (!gp) return;
+  const ax = gp.axes || [], b = i => gp.buttons[i] && gp.buttons[i].pressed;
+  const st = { up: b(12) || ax[1] < -0.5, down: b(13) || ax[1] > 0.5, left: b(14) || ax[0] < -0.5, right: b(15) || ax[0] > 0.5, ok: b(0), back: b(1), reset: b(3), tabL: b(4), tabR: b(5) };
+  const now = performance.now();
+  for (const k in st) {
+    if (st[k] && !PAD.held[k]) { PAD.held[k] = true; PAD.next[k] = now + 380; UI.pad = true; input(TT.state === "press" ? "ok" : k); }
+    else if (st[k] && ["up", "down", "left", "right"].includes(k) && now > PAD.next[k]) { PAD.next[k] = now + 110; input(k); }
+    else if (!st[k]) PAD.held[k] = false;
+  }
+}
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
 // ---------- boot ----------
 async function titleStart() {
